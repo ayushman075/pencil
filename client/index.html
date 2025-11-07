@@ -1,0 +1,136 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Pencil</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --bg:#0b1526; --card:#111b2e; --muted:#93a4c3; --text:#eaf0ff; --brand:#5aa0ff; --glass:rgba(255,255,255,0.06);
+      --ring: rgba(90,160,255,0.35);
+    }
+    *{box-sizing:border-box}
+    body{margin:0; height:100%; font-family: ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto; background: linear-gradient(180deg,#081120,#0b1526 30%, #0d1a30); color:var(--text);}
+    .container{max-width:1100px; height:100%; margin:0 auto; padding:16px}
+    /* Navbar (name only on right) */
+    .nav{position:sticky; top:0; z-index:50; backdrop-filter: blur(10px); background:linear-gradient(180deg,rgba(12,18,32,0.7),rgba(12,18,32,0.35)); border-bottom:1px solid rgba(255,255,255,0.06)}
+    .nav-inner{display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 16px;}
+    .brand{display:flex; gap:10px; align-items:center; font-weight:700;}
+    .brand-icon{width:28px; height:28px; border-radius:8px; background:linear-gradient(135deg,var(--brand),#9bbcff); box-shadow:0 6px 20px rgba(90,160,255,0.35)}
+    .right{display:flex; gap:10px; align-items:center}
+    .input, .btn{height:38px; border-radius:10px; padding:0 12px; border:1px solid rgba(255,255,255,0.12); background:var(--glass); color:var(--text); outline:none}
+    .input::placeholder{color:#a8b5cf}
+    .input:focus{border-color:var(--ring); box-shadow:0 0 0 4px var(--ring)}
+    .btn{cursor:pointer; font-weight:600}
+    .btn.primary{background:linear-gradient(135deg,var(--brand),#7fb2ff); color:#031029; border:0}
+    .btn:hover{filter:brightness(1.05)}
+    /* Controls row below navbar */
+    .controls{display:grid; grid-template-columns:1fr 1fr; gap:16px; padding:16px}
+    .panel{background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:14px; display:flex; gap:10px; align-items:center}
+    .panel h4{margin:0 10px 0 0; font-size:14px; opacity:.85}
+    /* Grid (no margin) */
+    .grid-wrap{padding:0 16px 40px}
+    .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; margin:0;} /* no margin */
+    .card{background:var(--card); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:10px}
+    .row{display:flex; align-items:center; justify-content:space-between; gap:8px}
+    .pill{background:rgba(90,160,255,0.15); color:#bcd6ff; padding:4px 8px; border-radius:999px; font-size:12px}
+    .muted{color:var(--muted); font-size:12px}
+    .id{font-family:ui-monospace,monospace; color:#b5c7ea}
+  </style>
+</head>
+<body>
+  <!-- Navbar -->
+  <div class="nav">
+    <div class="nav-inner container">
+      <div class="brand">
+        <div class="brand-icon"></div>
+        <div>Pencil</div>
+      </div>
+      <div class="right">
+        <input id="displayName" class="input" placeholder="Display name" />
+        <button id="saveName" class="btn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls below navbar -->
+  <div class="container controls">
+    <!-- Left: Join room -->
+    <div class="panel">
+      <h4>Join room</h4>
+      <span style="opacity:.7">r-</span>
+      <input id="joinCode" class="input" placeholder="e.g. 9jlr04f" style="flex:1" />
+      <button id="joinBtn" class="btn">Join</button>
+    </div>
+    <!-- Right: Create canvas -->
+    <div class="panel">
+      <h4>Create canvas</h4>
+      <input id="newName" class="input" placeholder="Canvas name (optional)" style="flex:1" />
+      <button id="createBtn" class="btn primary">Create</button>
+    </div>
+  </div>
+
+  <!-- Grid (no margin) -->
+  <div class="container grid-wrap">
+    <h2 style="margin:0 0 10px">Your Canvases</h2>
+    <div id="rooms" class="grid"></div>
+  </div>
+
+  <script>
+    async function fetchRooms(){ const res = await fetch('/api/rooms'); return res.json(); }
+
+    function renderRooms(list){
+      const el = document.getElementById('rooms');
+      el.innerHTML = '';
+      list.forEach(r=>{
+        const card = document.createElement('div');
+        card.className='card';
+        card.innerHTML = `
+          <div class="row">
+            <h3 style="margin:0;font-size:16px">${r.name}</h3>
+            <span class="pill">${r.users} online</span>
+          </div>
+          <div class="muted">ID: <span class="id">${r.id}</span></div>
+          <div class="row">
+            <button data-id="${r.id}" class="btn">Open</button>
+            <button data-id="${r.id}" class="btn" style="background:rgba(255,77,77,0.12); border-color:rgba(255,77,77,0.3)">Delete</button>
+          </div>
+        `;
+        const [openBtn, delBtn] = card.querySelectorAll('.btn');
+        openBtn.onclick = ()=> location.href='/canvas.html?room='+encodeURIComponent(r.id);
+        delBtn.onclick = async ()=>{
+          if(!confirm('Delete canvas?')) return;
+          await fetch('/api/rooms/'+r.id,{method:'DELETE'});
+          load();
+        };
+        el.appendChild(card);
+      });
+    }
+
+    async function load(){ renderRooms(await fetchRooms()); }
+
+    document.getElementById('createBtn').onclick = async ()=>{
+      const name = document.getElementById('newName').value || undefined;
+      await fetch('/api/rooms',{method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({name})});
+      document.getElementById('newName').value='';
+      load();
+    };
+    document.getElementById('saveName').onclick = ()=>{
+      const v = document.getElementById('displayName').value.trim();
+      localStorage.setItem('displayName', v);
+      alert('Saved');
+    };
+    document.getElementById('joinBtn').onclick = ()=>{
+      const code = document.getElementById('joinCode').value.trim();
+      if(!code){ alert('Enter code (e.g. 9jlr04f)'); return; }
+      location.href = '/canvas.html?room=' + encodeURIComponent('r-' + code.replace(/^r-?/,''));
+    };
+
+    document.addEventListener('DOMContentLoaded', ()=>{
+      const saved = localStorage.getItem('displayName');
+      if (saved) document.getElementById('displayName').value = saved;
+      load();
+    });
+  </script>
+</body>
+</html>
