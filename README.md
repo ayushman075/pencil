@@ -88,17 +88,24 @@ The app starts as http://localhost:30001/
 
 ## Project Structure (Optional)
 
+```bash
 /client
-  -indes.html
-  -canvas.html
-  -app.js
+  ├─ index.html
+  ├─ canvas.html
+  └─ app.js
+
 /server
-  -src/index.ts
-  -src/room/room.ts
-  -src/state/state.ts
+  └─ src
+      ├─ index.ts
+      ├─ room
+      │    └─ room.ts
+      └─ state
+           └─ state.ts
+
 /docs
-  -canvas-hero.png
-  -architecture.png
+  ├─ canvas-hero.png
+  └─ architecture.png
+
 README.md
 ARCHITECTURE.md
 
