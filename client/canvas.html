@@ -2,98 +2,553 @@
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Pencil — Canvas</title>
+  <title>Pencil</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://unpkg.com/lucide@latest"></script>
   <style>
     :root{
-      --bg:#0b1526; --panel:#0e1a2f; --glass:rgba(255,255,255,0.06); --ring: rgba(90,160,255,0.35);
-      --text:#eaf0ff; --muted:#9fb1d2; --brand:#5aa0ff;
+      --bg:#0a0e1a; --panel:#0f1419; --glass:rgba(255,255,255,0.03); --ring: rgba(99,102,241,0.5);
+      --text:#e4e7eb; --muted:#9ca3af; --brand:#6366f1; --darkblue:#1e293b;
+      --shadow: 0 20px 50px rgba(0,0,0,0.5);
+      --border: rgba(255,255,255,0.06);
     }
-    *{box-sizing:border-box}
+    *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
     html,body{height:100%}
-    body{margin:0; font-family: ui-sans-serif,system-ui; color:var(--text); background:var(--bg); overflow:hidden}
+    body{
+      margin:0; 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+      color:var(--text); 
+      background:var(--bg); 
+      overflow:hidden;
+      font-size: 14px;
+    }
+
     /* Layout */
-    .shell{display:grid; grid-template-columns: 1fr 260px; height:100vh;}
-    #rightPanel{background:linear-gradient(180deg,rgba(255,255,255,0.04),rgba(255,255,255,0.02));
-      border-left:1px solid rgba(255,255,255,0.08); padding:10px; overflow:auto}
-    #stage{position:relative; overflow:auto; background:
-      radial-gradient(circle at 25% 15%, rgba(90,160,255,0.08), transparent 35%),
-      linear-gradient(180deg,#0b1526,#0e1a2f);
+    .shell{display:grid; grid-template-columns: 1fr 280px; height:100vh;}
+    #rightPanel{
+      background: linear-gradient(180deg, rgba(15,20,25,0.95), rgba(10,14,20,0.95));
+      backdrop-filter: blur(20px) saturate(180%);
+      border-left:1px solid var(--border);
+      padding:20px; 
+      overflow:auto; 
+      transition: transform .3s cubic-bezier(0.4, 0, 0.2, 1);
     }
-    /* Big scrollable canvas area */
-    #canvas{display:block; background:
-      conic-gradient(from 90deg at 1px 1px, rgba(255,255,255,0.04) 90deg, transparent 0) 0 0/24px 24px;
-      border-right:1px solid rgba(255,255,255,0.04);
-      
+
+    /* Desktop-only collapsed state */
+    @media (min-width:1024px){
+      body.panel-collapsed #rightPanel{ transform: translateX(280px); }
     }
-    .row{display:flex; align-items:center; justify-content:space-between; gap:10px}
-    .btn{height:34px; padding:0 10px; border-radius:10px; background:var(--glass); color:var(--text); border:1px solid rgba(255,255,255,0.12); cursor:pointer}
-    .btn:hover{filter:brightness(1.06)}
-    .copy{font-family:ui-monospace,monospace}
-    .userItem{padding:8px; border-radius:10px; background:var(--glass); border:1px solid rgba(255,255,255,0.08); margin-bottom:8px}
-    /* Floating glass toolbar */
+
+    #stage{
+      position:relative; overflow:auto;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(99,102,241,0.06), transparent 40%),
+        radial-gradient(circle at 80% 80%, rgba(139,92,246,0.04), transparent 40%),
+        linear-gradient(180deg,#0a0e1a,#0f1419);
+      touch-action: none;
+    }
+
+    /* Canvas with subtle grid */
+    #canvas{
+      display:block;
+      background: 
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 32px 32px;
+      border-right:1px solid var(--border);
+      touch-action: none;
+    }
+
+    .row{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom: 12px;}
+    .btn{
+      height:38px; 
+      padding:0 14px; 
+      border-radius:10px; 
+      background:rgba(255,255,255,0.04); 
+      color:var(--text);
+      border:1px solid var(--border); 
+      cursor:pointer;
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+    .btn:hover{
+      background:rgba(255,255,255,0.08);
+      border-color: rgba(255,255,255,0.12);
+      transform: translateY(-1px);
+    }
+    .btn:active{transform: translateY(0);}
+    
+    .copy{
+      font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(255,255,255,0.02);
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    
+    .userItem{
+      padding:12px; 
+      border-radius:12px; 
+      background:rgba(255,255,255,0.03);
+      border:1px solid var(--border); 
+      margin-bottom:10px;
+      white-space: normal; 
+      overflow-wrap: anywhere; 
+      word-break: break-word;
+      transition: all 0.2s ease;
+    }
+    .userItem:hover{
+      background:rgba(255,255,255,0.05);
+      border-color: rgba(255,255,255,0.1);
+    }
+
+    /* Modern Toolbar */
     #toolbar{
-      position:fixed; left:50%; transform:translateX(-50%);
-      bottom:16px; z-index:50; display:flex; gap:8px; align-items:center; padding:8px 10px;
-      border-radius:16px; background:rgba(255,255,255,0.12);
-      backdrop-filter: blur(12px); border:1px solid rgba(255,255,255,0.22); box-shadow:0 10px 30px rgba(0,0,0,0.35);
+      position:fixed; 
+      left:50%; 
+      transform:translateX(-50%) translateY(0) scale(1);
+      bottom:20px; 
+      z-index:50;
+      display:flex; 
+      flex-direction:column; 
+      gap:10px;
+      padding:12px 14px; 
+      border-radius:20px; 
+      background:rgba(15,20,25,0.85);
+      backdrop-filter: blur(24px) saturate(180%); 
+      border:1px solid rgba(255,255,255,0.1); 
+      box-shadow: var(--shadow), 0 0 0 1px rgba(255,255,255,0.02) inset;
+      width: min(96vw, 920px);
+      transition: opacity .25s ease, transform .25s cubic-bezier(0.4, 0, 0.2, 1);
     }
-    #toolbar .tool, #toolbar select, #toolbar input[type="color"], #toolbar input[type="range"]{height:36px; border-radius:10px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.25); color:var(--text)}
-    #toolbar .tool{min-width:36px; display:flex; align-items:center; justify-content:center; cursor:pointer}
-    #toolbar .tool.active{outline:2px solid var(--ring)}
-    #toolbar .divider{width:1px; height:28px; background:rgba(255,255,255,0.22); margin:0 4px}
+    #toolbar .tb-row{
+      display:flex; 
+      flex-wrap:wrap; 
+      gap:8px; 
+      align-items:center; 
+      justify-content:center;
+    }
+    @media (min-width:1024px){
+      #toolbar{
+        flex-direction:row; 
+        padding: 10px 14px;
+        gap: 6px;
+        width: auto;
+        max-width: 95vw;
+        flex-wrap: nowrap;
+      }
+      #toolbar .tb-row{
+        gap: 6px;
+        flex-wrap: nowrap;
+      }
+    }
+
+    #toolbar .tool,
+    #toolbar select,
+    #toolbar input[type="color"],
+    #toolbar input[type="range"]{
+      height:40px; 
+      border-radius:12px; 
+      border:1px solid rgba(255,255,255,0.1); 
+      background:rgba(0,0,0,0.3);
+      color:var(--text);
+      transition: all 0.2s ease;
+    }
+    #toolbar .tool{
+      min-width:40px; 
+      display:flex; 
+      align-items:center; 
+      justify-content:center; 
+      cursor:pointer;
+      font-size: 18px;
+    }
+    #toolbar .tool svg{
+      width: 20px;
+      height: 20px;
+      stroke-width: 2;
+    }
+    #toolbar .tool:hover{
+      background:rgba(255,255,255,0.08);
+      border-color: rgba(255,255,255,0.2);
+      transform: translateY(-2px);
+    }
+    #toolbar .tool:active{transform: translateY(0);}
+    #toolbar .tool.active{
+      background:rgba(99,102,241,0.2);
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(99,102,241,0.15);
+    }
+    #toolbar .divider{
+      width:1px; 
+      height:28px; 
+      background:rgba(255,255,255,0.1); 
+      margin:0 4px;
+    }
+
+    /* Select styling */
+    #shapeType{ 
+      background: rgba(0,0,0,0.4); 
+      color:var(--text); 
+      border-color: rgba(255,255,255,0.15);
+      padding: 0 12px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    #shapeType option{
+      background: #fff;
+      color: #000;
+    }
+    #shapeType:hover{
+      background: rgba(255,255,255,0.05);
+    }
+
+    /* Color picker */
+    #toolbar input[type="color"]{
+      width: 40px;
+      padding: 4px;
+      cursor: pointer;
+    }
+    #toolbar input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    #toolbar input[type="color"]::-webkit-color-swatch {
+      border: none;
+      border-radius: 8px;
+    }
+
+    /* Range slider */
+    #toolbar input[type="range"]{
+      width: 140px;
+      padding: 0 8px;
+      cursor: pointer;
+    }
+
     /* Cursor dots */
-    .rc{position:absolute; width:10px; height:10px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 4px rgba(0,0,0,0.4); transform:translate(-50%,-50%); pointer-events:none}
+    .rc{
+      position:absolute; 
+      width:12px; 
+      height:12px; 
+      border-radius:50%;
+      border:2px solid #fff; 
+      box-shadow:0 2px 8px rgba(0,0,0,0.5), 0 0 0 2px rgba(0,0,0,0.2);
+      transform:translate(-50%,-50%); 
+      pointer-events:auto;
+      transition: transform 0.1s ease;
+    }
+
+    /* Modern HUD */
+    #hud{
+      position:fixed; 
+      top:16px; 
+      left:16px; 
+      z-index:60;
+      background:rgba(15,20,25,0.85); 
+      backdrop-filter: blur(16px) saturate(180%);
+      border:1px solid rgba(255,255,255,0.08);
+      padding:10px 14px; 
+      border-radius:12px; 
+      font-size:12px; 
+      color:var(--text);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+      font-weight: 500;
+      display: flex;
+      gap: 16px;
+    }
+    #hud span{
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Panel toggle button */
+    #panelToggle{
+      position:fixed; 
+      top:16px; 
+      right:16px; 
+      z-index:250;
+      display:none; 
+      height:44px; 
+      min-width:44px; 
+      padding:0 12px;
+      border-radius:12px; 
+      border:1px solid rgba(255,255,255,0.1);
+      background:rgba(15,20,25,0.85); 
+      color:var(--text);
+      backdrop-filter: blur(16px) saturate(180%); 
+      cursor:pointer;
+      font-size: 20px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+      transition: all 0.2s ease;
+    }
+    #panelToggle:hover{ 
+      background:rgba(255,255,255,0.08);
+      border-color: rgba(255,255,255,0.15);
+      transform: translateY(-2px);
+    }
+    #panelToggle:active{transform: translateY(0);}
+
+    /* Mini Toolbar */
+    #toolbarMini{
+      position:fixed; 
+      left:50%; 
+      transform:translateX(-50%) translateY(0) scale(1);
+      bottom:20px; 
+      z-index:51;
+      display:none; 
+      gap:8px; 
+      padding:8px 10px;
+      background:rgba(15,20,25,0.85);
+      border:1px solid rgba(255,255,255,0.1);
+      border-radius:16px;
+      backdrop-filter: blur(24px) saturate(180%);
+      box-shadow: var(--shadow);
+      transition: opacity .25s ease, transform .25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    #toolbarMini .tool{
+      height:44px; 
+      min-width:44px; 
+      border-radius:12px; 
+      border:1px solid rgba(255,255,255,0.1);
+      background:rgba(0,0,0,0.3); 
+      color:var(--text);
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    #toolbarMini .tool svg{
+      width: 22px;
+      height: 22px;
+      stroke-width: 2;
+    }
+    #toolbarMini .tool:hover{
+      background:rgba(255,255,255,0.08);
+      transform: translateY(-2px);
+    }
+
+    /* Headings */
+    strong{
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* Mobile/Responsive */
+    @media (max-width: 900px){
+      .shell{ grid-template-columns: 1fr; }
+      #panelToggle{ display:flex; align-items: center; justify-content: center; }
+
+      #rightPanel {
+        position: fixed; 
+        top: 0; 
+        right: 0; 
+        bottom: 0;
+        width: min(85vw, 340px);
+        background: rgba(15,20,25,0.98);
+        backdrop-filter: blur(24px) saturate(180%);
+        box-shadow: -8px 0 32px rgba(0,0,0,0.5);
+        padding: 24px 20px;
+        overflow-y: auto;
+        z-index: 200;
+        transition: transform .3s cubic-bezier(0.4, 0, 0.2, 1);
+        transform: translateX(100%);
+      }
+      
+      body.panel-open #rightPanel{
+        transform: translateX(0);
+        pointer-events:auto;
+        border-left:1px solid rgba(255,255,255,0.1);
+      }
+
+      /* Toolbar animations */
+      body.tb-collapsed #toolbar{
+        opacity:0; 
+        pointer-events:none;
+        transform: translateX(-50%) translateY(20px) scale(.95);
+      }
+      body.tb-open #toolbar{
+        opacity:1; 
+        pointer-events:auto;
+        transform: translateX(-50%) translateY(0) scale(1);
+      }
+
+      #toolbarMini{ display:flex; }
+      body.tb-open #toolbarMini{
+        opacity:0; 
+        pointer-events:none;
+        transform: translateX(-50%) translateY(20px) scale(.95);
+      }
+
+      /* Compact controls */
+      #toolbar .tool,
+      #toolbar select,
+      #toolbar input[type="color"],
+      #toolbar input[type="range"]{
+        height:40px; 
+        min-width:40px; 
+        border-radius:10px;
+      }
+      #toolbar input[type="range"]{ width:120px; }
+      #toolbar input[type="color"]{ width:40px; padding:4px; }
+
+      #toolbar{ 
+        flex-wrap:wrap; 
+        gap:8px; 
+        padding:10px 12px; 
+        max-width:96vw; 
+      }
+      #toolbar .divider{ display:none; }
+      #gUndo, #gRedo{ display:none; }
+
+      #hud{
+        top: 12px;
+        left: 12px;
+        font-size: 11px;
+        padding: 8px 12px;
+        gap: 12px;
+      }
+    }
+
+    @media (min-width:1024px){ 
+      #panelToggle{ display:none; }
+      #tbCollapse{ display:none; }
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255,255,255,0.1);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255,255,255,0.15);
+    }
   </style>
 </head>
-<body>
+<body class="panel-collapsed tb-collapsed">
+  <!-- Mobile: panel toggle -->
+ <button id="panelToggle" aria-label="Toggle user panel" aria-expanded="false">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <circle cx="12" cy="8" r="4"/>
+    <path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/>
+  </svg>
+</button>
+
   <div class="shell">
     <div id="stage">
-      <!-- We keep a large bitmap so resize/zoom doesn’t clear data -->
       <canvas id="canvas" width="4096" height="3072"></canvas>
     </div>
     <div id="rightPanel">
-      <div class="row" style="margin-bottom:8px">
+      <div class="row">
         <strong>Room</strong>
-        <button id="copyId" class="btn">Copy ID</button>
+        <button id="copyId" class="btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+            <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+          </svg>
+          Copy ID
+        </button>
       </div>
-      <div class="row" style="margin-bottom:8px">
+      <div class="row">
         <div id="roomId" class="copy"></div>
       </div>
-      <div class="row"><strong>Online</strong> <span id="onlineCount">0</span></div>
+      <div class="row">
+        <strong>Online</strong> 
+        <span id="onlineCount" style="font-size: 16px; font-weight: 600; color: var(--brand);">0</span>
+      </div>
       <div style="height:8px"></div>
       <div id="userList"></div>
     </div>
   </div>
 
-  <!-- Floating Toolbar -->
+  <!-- Full Toolbar -->
   <div id="toolbar">
-    <button class="tool" data-tool="pencil" title="Pencil">✏️</button>
-    <button class="tool" data-tool="pen" title="Pen">🖊️</button>
-    <button class="tool" data-tool="brush" title="Watercolor Brush">🖌️</button>
-    <button class="tool" data-tool="eraser" title="Eraser">🧽</button>
-    <div class="divider"></div>
-    <button class="tool" data-tool="fill" title="Fill">🪣</button>
-    <select id="shapeType" title="Shape">
-      <option value="line">Line</option>
-      <option value="rect">Rectangle</option>
-      <option value="circle">Circle</option>
-      <option value="triangle">Triangle</option>
-    </select>
-    <button class="tool" data-tool="shape" title="Shape">▭</button>
-    <div class="divider"></div>
-    <button class="tool" data-tool="text" title="Text">T</button>
-    <button class="tool" data-tool="select" title="Select/Move">🔲</button>
-    <div class="divider"></div>
-    <input id="color" type="color" value="#1f66ff" title="Color" />
-    <input id="size" type="range" min="1" max="40" value="10" title="Size" />
-    <div class="divider"></div>
-    <button id="undo" class="tool" title="Undo">↶</button>
-    <button id="redo" class="tool" title="Redo">↷</button>
-    <input id="imageInput" type="file" accept="image/*" style="display:none" />
+    <div class="tb-row">
+      <button class="tool" data-tool="pencil" title="Pencil"><i data-lucide="pencil"></i></button>
+      <button class="tool" data-tool="pen" title="Pen"><i data-lucide="pen-tool"></i></button>
+      <button class="tool" data-tool="brush" title="Brush"><i data-lucide="paintbrush"></i></button>
+      <button class="tool" data-tool="eraser" title="Eraser"><i data-lucide="eraser"></i></button>
+      <div class="divider"></div>
+      <button class="tool" data-tool="fill" title="Fill"><i data-lucide="paint-bucket"></i></button>
+    </div>
+
+    <div class="tb-row">
+      <select id="shapeType" title="Shape">
+        <option value="line">Line</option>
+        <option value="rect">Rectangle</option>
+        <option value="circle">Circle</option>
+        <option value="triangle">Triangle</option>
+      </select>
+      <button class="tool" data-tool="shape" title="Shape"><i data-lucide="square"></i></button>
+      <div class="divider"></div>
+      <button class="tool" data-tool="text" title="Text"><i data-lucide="type"></i></button>
+      <button class="tool" data-tool="select" title="Select"><i data-lucide="mouse-pointer-2"></i></button>
+      <div class="divider"></div>
+      <input id="color" type="color" value="#1f66ff" title="Color" />
+      <input id="size" type="range" min="34" max="100" value="40" title="Size" />
+    </div>
+
+    <div class="tb-row">
+      <button id="undo" class="tool" title="Undo (You)"><i data-lucide="undo"></i></button>
+      <button id="redo" class="tool" title="Redo (You)"><i data-lucide="redo"></i></button>
+      <button id="gUndo" class="tool" title="Global Undo (All)"><i data-lucide="undo-2"></i></button>
+      <button id="gRedo" class="tool" title="Global Redo (All)"><i data-lucide="redo-2"></i></button>
+      <button id="tbCollapse" class="tool" title="Collapse toolbar"><i data-lucide="chevron-down"></i></button>
+      <input id="imageInput" type="file" accept="image/*" style="display:none" />
+    </div>
+  </div>
+
+  <!-- Mini Toolbar -->
+  <div id="toolbarMini">
+    <button class="tool" data-tool="pencil" title="Pencil"><i data-lucide="pencil"></i></button>
+    <button class="tool" data-tool="pen" title="Pen"><i data-lucide="pen-tool"></i></button>
+    <button class="tool" data-tool="brush" title="Brush"><i data-lucide="paintbrush"></i></button>
+    <button class="tool" data-tool="eraser" title="Eraser"><i data-lucide="eraser"></i></button>
+    <button class="tool" data-tool="fill" title="Fill"><i data-lucide="paint-bucket"></i></button>
+    <button id="tbExpand" class="tool" title="More"><i data-lucide="more-horizontal"></i></button>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <span id="fps">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity: 0.6;">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+      </svg>
+      --
+    </span>
+    <span id="lat">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity: 0.6;">
+        <circle cx="12" cy="12" r="10"/>
+        <polyline points="12 6 12 12 16 14"/>
+      </svg>
+      -- ms
+    </span>
   </div>
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script src="/app.js"></script>
+  <!-- <script src="/app.js"></script> -->
+  <script type="module" src="/js/main.js"></script>
+
+  <script>
+    // Initialize Lucide icons
+    lucide.createIcons();
+  </script>
 </body>
 </html>

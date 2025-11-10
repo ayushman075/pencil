@@ -7,20 +7,18 @@ export type Stroke = {
   color: string;
   size: number;
   points: Point[];
-  active: boolean;
-  // NEW optional meta
+  active: boolean;       // tombstone flag: true = visible, false = hidden
+  // optional metadata for special tools:
   shape?: "line" | "rect" | "circle" | "triangle";
   text?: string;
-  imageScale?: number; // (we don't send bitmap via server; clients draw theirs)
 };
-
 
 export type RoomSnapshot = {
   strokes: Stroke[];
-  tombstones: string[];
+  tombstones: string[]; // compatibility (ids where active=false)
 };
 
-type Cursor = { x: number; y: number; color: string };
+type Cursor = { x: number; y: number; color: string; name: string };
 
 function hashColor(userId: string) {
   let h = 0;
@@ -29,16 +27,21 @@ function hashColor(userId: string) {
   return `hsl(${hue}, 75%, 60%)`;
 }
 
+/** Single room state */
 export function createState(roomId: string) {
   const strokes: Stroke[] = [];
   const strokesById = new Map<string, Stroke>();
 
-  const sockets = new Map<string, { userId: string }>(); // socketId -> userId
-  const userColors = new Map<string, string>(); // userId -> color
-  const userNames = new Map<string, string>(); // userId -> displayName
-  const cursors = new Map<string, Cursor>(); // userId -> cursor
+  // presence and user metadata
+  const sockets = new Map<string, { userId: string }>();          // socketId -> userId
+  const userColors = new Map<string, string>();                    // userId -> color
+  const userNames = new Map<string, string>();                     // userId -> displayName
+  const cursors = new Map<string, Cursor>();                       // userId -> cursor
 
+  // global undo/redo stack (order of globally tombstoned strokes)
+   const globalUndone: string[] = []; // push strokeId on global undo, pop on global redo
 
+  /** Presence */
   function addSocket(socketId: string, userId: string, displayName?: string) {
     sockets.set(socketId, { userId });
     if (!userColors.has(userId)) userColors.set(userId, hashColor(userId));
@@ -60,22 +63,28 @@ export function createState(roomId: string) {
       name: userNames.get(userId) || userId,
       color: userColors.get(userId) || hashColor(userId),
       socketCount,
-      lastCursor: cursors.get(userId),
+      lastCursor: cursors.get(userId) ? { x: cursors.get(userId)!.x, y: cursors.get(userId)!.y } : undefined,
     }));
   }
   function updateCursor(userId: string, x: number, y: number) {
     const color = userColors.get(userId) || hashColor(userId);
-    cursors.set(userId, { x, y, color });
+    const name = userNames.get(userId) || userId;
+    cursors.set(userId, { x, y, color, name });
+  }
+  function getUserColor(userId: string) {
+    return userColors.get(userId) || hashColor(userId);
+  }
+  function setUserName(userId: string, name: string) {
+    userNames.set(userId, name);
   }
 
-  // stroke streaming
+  /** Stroke streaming */
   function beginStroke(meta: Omit<Stroke, "points" | "active">) {
     const s: Stroke = { ...meta, points: [], active: true };
     strokes.push(s);
     strokesById.set(s.strokeId, s);
     return s;
   }
-
   function addSegment(strokeId: string, pts: Point[]) {
     const s = strokesById.get(strokeId);
     if (!s) return false;
@@ -86,21 +95,55 @@ export function createState(roomId: string) {
     return strokesById.has(strokeId);
   }
 
-  // per-user undo/redo
-  function undo(userId: string) {
+function undo(userId: string) {
     for (let i = strokes.length - 1; i >= 0; i--) {
       const s = strokes[i];
-      if (s && s.userId === userId && s.active) {
+      if (!s) continue;
+      if (s.userId === userId && s.active) {
         s.active = false;
+        // also record for global redo if you want global redo to restore it
+        globalUndone.push(s.strokeId);
         return s.strokeId;
       }
     }
     return null;
   }
+
+
   function redo(userId: string) {
     for (let i = strokes.length - 1; i >= 0; i--) {
       const s = strokes[i];
-      if (s && s.userId === userId && !s.active) {
+      if (!s) continue;
+      if (s.userId === userId && !s.active) {
+        s.active = true;
+        // remove from globalUndone if present (optional)
+        const idx = globalUndone.lastIndexOf(s.strokeId);
+        if (idx !== -1) globalUndone.splice(idx, 1);
+        return s.strokeId;
+      }
+    }
+    return null;
+  }
+
+
+  /** Global undo/redo (across all users) using a simple stack */
+ function globalUndo() {
+    for (let i = strokes.length - 1; i >= 0; i--) {
+      const s = strokes[i];
+      if (!s) continue;
+      if (s.active) {
+        s.active = false;
+        globalUndone.push(s.strokeId);
+        return s.strokeId;
+      }
+    }
+    return null;
+  }
+ function globalRedo() {
+    while (globalUndone.length) {
+      const id = globalUndone.pop()!;
+      const s = strokesById.get(id);
+      if (s && !s.active) {
         s.active = true;
         return s.strokeId;
       }
@@ -108,18 +151,13 @@ export function createState(roomId: string) {
     return null;
   }
 
+
+  /** Snapshot */
   function snapshot(): RoomSnapshot {
     return {
       strokes,
       tombstones: strokes.filter((s) => !s.active).map((s) => s.strokeId),
     };
-  }
-
-  function getUserColor(userId: string) {
-    return userColors.get(userId) || hashColor(userId);
-  }
-  function setUserName(userId: string, name: string) {
-    userNames.set(userId, name);
   }
 
   return {
@@ -136,8 +174,10 @@ export function createState(roomId: string) {
     beginStroke,
     addSegment,
     endStroke,
-    undo,
-    redo,
+    // undo/redo
+     undo, redo,
+    globalUndo, globalRedo,
+    // snapshot
     snapshot,
   };
 }
